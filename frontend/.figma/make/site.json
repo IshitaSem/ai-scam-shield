@@ -1,0 +1,10 @@
+{
+  "description": "Scan suspicious messages, emails, and websites for scams with AI-powered risk scores, clear warning signs, and practical safety guidance for everyday internet users.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

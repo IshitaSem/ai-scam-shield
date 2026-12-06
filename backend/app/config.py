@@ -6,6 +6,7 @@ import ipaddress
 import secrets
 from functools import lru_cache
 from typing import List, Literal, Optional
+from urllib.parse import urlparse
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -13,6 +14,18 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Ephemeral random signing fallback generated per-process for local dev/test ONLY if JWT_SECRET_KEY is unset.
 _DEV_EPHEMERAL_SECRET = secrets.token_urlsafe(48)
+
+
+def _normalize_origin(raw: str) -> str:
+    """Normalize a configured origin by trimming whitespace, accidental quotes, trailing slashes, and host case."""
+    cleaned = raw.strip().strip('"').strip("'").strip().rstrip("/")
+    if not cleaned:
+        return ""
+    parsed = urlparse(cleaned)
+    if parsed.scheme and parsed.netloc:
+        path = parsed.path.rstrip("/")
+        return f"{parsed.scheme.lower()}://{parsed.netloc.lower()}{path}"
+    return cleaned
 
 
 class Settings(BaseSettings):
@@ -135,10 +148,26 @@ class Settings(BaseSettings):
 
     @property
     def allowed_origins(self) -> List[str]:
-        origins = [item.strip().rstrip("/") for item in self.cors_origins.split(",") if item.strip().rstrip("/")]
-        fe_origin = (self.frontend_origin or "").strip().rstrip("/")
-        if fe_origin and fe_origin not in origins:
-            origins.insert(0, fe_origin)
+        origins: List[str] = []
+        seen: set[str] = set()
+
+        def _append_unique(value: str, *, prepend: bool = False) -> None:
+            norm = _normalize_origin(value)
+            if not norm:
+                return
+            key = norm.lower()
+            if key in seen:
+                return
+            seen.add(key)
+            if prepend:
+                origins.insert(0, norm)
+            else:
+                origins.append(norm)
+
+        for item in self.cors_origins.split(","):
+            _append_unique(item)
+        if self.frontend_origin:
+            _append_unique(self.frontend_origin, prepend=True)
         return origins
 
     @property

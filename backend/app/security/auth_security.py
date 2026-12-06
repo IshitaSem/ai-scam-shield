@@ -288,6 +288,9 @@ def revoke_refresh_family(db: Session, raw_refresh_token: str) -> Optional[str]:
 
 def verify_origin_if_present(request: Request, settings: Settings, *, reject_cross_site_fetch: bool = False) -> None:
     """Enforce allowed Origin / Referer / Sec-Fetch-Site checks when sent by browsers."""
+    # CORS preflight requests carry no cookies or state mutations and are handled by CORSMiddleware
+    if request.method.upper() == "OPTIONS":
+        return
     allowed_lower = {o.lower() for o in settings.allowed_origins}
     origin = request.headers.get("origin")
     origin_verified = False

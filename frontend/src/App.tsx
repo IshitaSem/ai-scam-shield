@@ -1,5 +1,49 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import shieldHero from "./assets/ai-shield-hero.jpg";
+import { AuthScreen } from "./components/AuthScreen";
+import { DedicatedScanner } from "./components/DedicatedScanner";
+import { HistoryList } from "./components/HistoryList";
+import { Icon } from "./components/Icon";
+import {
+  DeleteAccountModal,
+  DeleteConfirmModal,
+  EmergencyHelpModal,
+  PlusInfoModal,
+  SafetyArticleModal,
+  ScanDetailModal,
+  SettingsModal,
+  type DeleteTarget,
+} from "./components/Modals";
+import { NotificationsPopover } from "./components/NotificationsPopover";
+import { RiskPanel } from "./components/RiskPanel";
+import { Scanner } from "./components/Scanner";
+import { useAuth } from "./context/AuthContext";
+import { getFriendlyErrorMessage } from "./services/api";
+import { fetchDashboardSummary, fetchHealth } from "./services/dashboard";
+import {
+  deleteScan,
+  exportScansReport,
+  fetchScanDetail,
+  fetchScans,
+} from "./services/history";
+import { fetchNotifications, markNotificationRead } from "./services/notifications";
+import {
+  fetchEmergencyGuidance,
+  fetchSafetyArticleDetail,
+  fetchSafetyArticles,
+} from "./services/safety";
+import { fetchSettings } from "./services/settings";
+import type {
+  DashboardSummaryResponse,
+  HealthResponse,
+  HistoryListItem,
+  NotificationItem,
+  SafetyArticleDetail,
+  SafetyArticleSummary,
+  SafetyEmergencyResponse,
+  ScanResult,
+  SettingsResponse,
+} from "./types/api";
 
 type View = "overview" | "message" | "website" | "email" | "history" | "safety";
 
@@ -12,79 +56,130 @@ const navItems: { id: View; label: string; icon: string }[] = [
   { id: "safety", label: "Safety centre", icon: "book" },
 ];
 
-const history = [
-  { source: "accounts-verify-secure.net", type: "Website", risk: "Critical", score: 94, time: "2 min ago" },
-  { source: "Your parcel is waiting...", type: "Message", risk: "Suspicious", score: 68, time: "Yesterday" },
-  { source: "billing@netflix-support.co", type: "Email", risk: "Critical", score: 91, time: "Yesterday" },
-  { source: "https://www.nhs.uk", type: "Website", risk: "Safe", score: 4, time: "12 Jun" },
-  { source: "Meeting reminder – Tuesday", type: "Email", risk: "Safe", score: 7, time: "11 Jun" },
-];
-
-const safetyArticles = [
-  { tag: "Phishing", title: "How to spot an urgent payment scam", read: "4 min read", icon: "card", color: "violet" },
-  { tag: "Quick guide", title: "Five checks before you click a link", read: "3 min read", icon: "link", color: "blue" },
-  { tag: "AI scams", title: "Protect yourself from voice cloning", read: "6 min read", icon: "wave", color: "amber" },
-];
-
-function Icon({ name, size = 20 }: { name: string; size?: number }) {
-  const paths: Record<string, ReactNode> = {
-    grid: <><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></>,
-    message: <><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"/><path d="M8 9h8M8 13h5"/></>,
-    globe: <><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></>,
-    mail: <><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></>,
-    clock: <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>,
-    book: <><path d="M4 5a3 3 0 0 1 3-3h5v18H7a3 3 0 0 0-3 2zM20 5a3 3 0 0 0-3-3h-5v18h5a3 3 0 0 1 3 2z"/></>,
-    bell: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></>,
-    arrow: <path d="m9 18 6-6-6-6"/>,
-    spark: <><path d="m12 3 1.2 3.8L17 8l-3.8 1.2L12 13l-1.2-3.8L7 8l3.8-1.2z"/><path d="m19 14 .7 2.3L22 17l-2.3.7L19 20l-.7-2.3L16 17l2.3-.7z"/></>,
-    shield: <><path d="M12 2 4 5v6c0 5.3 3.4 9.4 8 11 4.6-1.6 8-5.7 8-11V5z"/><path d="m8.5 12 2.2 2.2 4.8-5"/></>,
-    upload: <><path d="M12 16V4m0 0L7 9m5-5 5 5"/><path d="M5 14v5h14v-5"/></>,
-    check: <path d="m5 12 4 4L19 6"/>,
-    alert: <><path d="M12 3 2.5 20h19z"/><path d="M12 9v4m0 3v.1"/></>,
-    external: <><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 13v6H5V6h6"/></>,
-    search: <><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></>,
-    menu: <path d="M4 7h16M4 12h16M4 17h16"/>,
-    x: <path d="m6 6 12 12M18 6 6 18"/>,
-    card: <><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h3"/></>,
-    link: <><path d="m9 15-1.5 1.5a3.5 3.5 0 0 1-5-5L6 8a3.5 3.5 0 0 1 5 0"/><path d="m15 9 1.5-1.5a3.5 3.5 0 0 1 5 5L18 16a3.5 3.5 0 0 1-5 0"/><path d="m8 12 8 0"/></>,
-    wave: <path d="M3 12h2m2-5v10m3-14v18m3-15v12m3-9v6m3-4v2"/>,
-    chevron: <path d="m8 10 4 4 4-4"/>,
-  };
-  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
-}
-
 function Logo() {
   return (
     <div className="logo-wrap">
-      <div className="logo-mark"><Icon name="shield" size={24} /></div>
-      <div><div className="logo-name">AI Scam Shield</div><div className="logo-sub">PERSONAL CYBER DEFENCE</div></div>
+      <div className="logo-mark">
+        <Icon name="shield" size={24} />
+      </div>
+      <div>
+        <div className="logo-name">AI Scam Shield</div>
+        <div className="logo-sub">PERSONAL CYBER DEFENCE</div>
+      </div>
     </div>
   );
 }
 
-function Sidebar({ active, onChange, open, close }: { active: View; onChange: (v: View) => void; open: boolean; close: () => void }) {
+function Sidebar({
+  active,
+  onChange,
+  open,
+  close,
+  historyBadgeCount,
+  userName,
+  userInitials,
+  planTier,
+  isDemo,
+  onOpenSettings,
+  onOpenPlus,
+  onLogout,
+  loggingOut,
+}: {
+  active: View;
+  onChange: (v: View) => void;
+  open: boolean;
+  close: () => void;
+  historyBadgeCount: number | null;
+  userName: string;
+  userInitials: string;
+  planTier: string;
+  isDemo: boolean;
+  onOpenSettings: () => void;
+  onOpenPlus: () => void;
+  onLogout: () => void;
+  loggingOut: boolean;
+}) {
   return (
     <>
-      {open && <button className="sidebar-scrim" onClick={close} aria-label="Close menu" />}
+      {open && (
+        <button
+          type="button"
+          className="sidebar-scrim"
+          onClick={close}
+          aria-label="Close menu"
+        />
+      )}
       <aside className={`sidebar ${open ? "sidebar-open" : ""}`}>
-        <div className="side-head"><Logo/><button className="mobile-close" onClick={close}><Icon name="x"/></button></div>
+        <div className="side-head">
+          <Logo />
+          <button
+            type="button"
+            className="mobile-close"
+            onClick={close}
+            aria-label="Close navigation menu"
+          >
+            <Icon name="x" />
+          </button>
+        </div>
         <div className="side-label">WORKSPACE</div>
-        <nav>
+        <nav aria-label="Primary navigation">
           {navItems.map((item) => (
-            <button key={item.id} className={`nav-item ${active === item.id ? "active" : ""}`} onClick={() => { onChange(item.id); close(); }}>
-              <Icon name={item.icon} /><span>{item.label}</span>{item.id === "history" && <b>5</b>}
+            <button
+              type="button"
+              key={item.id}
+              aria-current={active === item.id ? "page" : undefined}
+              className={`nav-item ${active === item.id ? "active" : ""}`}
+              onClick={() => {
+                onChange(item.id);
+                close();
+              }}
+            >
+              <Icon name={item.icon} />
+              <span>{item.label}</span>
+              {item.id === "history" && historyBadgeCount !== null && (
+                <b>{historyBadgeCount}</b>
+              )}
             </button>
           ))}
         </nav>
         <div className="sidebar-bottom">
           <div className="pro-card">
-            <span><Icon name="spark" size={16}/> Shield Plus</span>
+            <span>
+              <Icon name="spark" size={16} /> Shield Plus
+            </span>
             <h4>Stay protected everywhere</h4>
             <p>Unlock real-time browser and inbox protection.</p>
-            <button>Explore Plus <Icon name="arrow" size={15}/></button>
+            <button type="button" onClick={onOpenPlus}>
+              Explore Plus <Icon name="arrow" size={15} />
+            </button>
           </div>
-          <button className="profile">
-            <span className="avatar">AM</span><span><strong>Alex Morgan</strong><small>Free protection</small></span><Icon name="chevron" size={16}/>
+          <button
+            type="button"
+            className="profile"
+            onClick={onOpenSettings}
+            aria-label="Open privacy and account settings"
+          >
+            <span className="avatar">{userInitials}</span>
+            <span>
+              <strong>
+                {userName}
+                {isDemo && <span className="demo-pill sidebar-demo-pill">Demo</span>}
+              </strong>
+              <small>
+                {planTier === "free" ? "Free protection" : planTier} · Settings
+              </small>
+            </span>
+            <Icon name="chevron" size={16} />
+          </button>
+          <button
+            type="button"
+            className="logout-btn"
+            onClick={onLogout}
+            disabled={loggingOut}
+            aria-label="Sign out"
+          >
+            <Icon name="logout" size={15} />
+            <span>{loggingOut ? "Signing out..." : "Sign out"}</span>
           </button>
         </div>
       </aside>
@@ -92,186 +187,1161 @@ function Sidebar({ active, onChange, open, close }: { active: View; onChange: (v
   );
 }
 
-function Header({ title, openMenu }: { title: string; openMenu: () => void }) {
+function Header({
+  title,
+  openMenu,
+  health,
+  healthError,
+  unreadCount,
+  notifOpen,
+  onToggleNotif,
+  notifLoading,
+  notifError,
+  notifications,
+  markingNotifId,
+  onMarkNotifRead,
+  onRetryNotif,
+  userInitials,
+  onOpenSettings,
+}: {
+  title: string;
+  openMenu: () => void;
+  health: HealthResponse | null;
+  healthError: string | null;
+  unreadCount: number;
+  notifOpen: boolean;
+  onToggleNotif: () => void;
+  notifLoading: boolean;
+  notifError: string | null;
+  notifications: NotificationItem[];
+  markingNotifId: string | null;
+  onMarkNotifRead: (id: string) => void;
+  onRetryNotif: () => void;
+  userInitials: string;
+  onOpenSettings: () => void;
+}) {
+  const statusLabel = healthError
+    ? "Backend offline"
+    : health
+      ? health.aiStatus === "available"
+        ? "Protection active · Gemini AI"
+        : "Protection active · Rule-based"
+      : "Checking status...";
+
+  const statusTone = healthError ? "offline" : health?.status === "degraded" ? "warn" : "";
+
   return (
     <header className="topbar">
-      <button className="menu-button" onClick={openMenu}><Icon name="menu"/></button>
-      <div><h1>{title}</h1><p>Your AI-powered layer of protection</p></div>
+      <button
+        type="button"
+        className="menu-button"
+        onClick={openMenu}
+        aria-label="Open navigation menu"
+      >
+        <Icon name="menu" />
+      </button>
+      <div>
+        <h1>{title}</h1>
+        <p>Your AI-powered layer of protection</p>
+      </div>
       <div className="top-actions">
-        <span className="status"><i/> Protection active</span>
-        <button className="icon-button"><Icon name="bell"/></button>
-        <span className="top-avatar">AM</span>
+        <span className={`status ${statusTone}`}>
+          <i /> {statusLabel}
+        </span>
+        <div className="notif-anchor">
+          <button
+            type="button"
+            className="icon-button"
+            onClick={onToggleNotif}
+            aria-label="Open notifications"
+            aria-expanded={notifOpen}
+          >
+            <Icon name="bell" />
+            {unreadCount > 0 && (
+              <span className="bell-badge" aria-label={`${unreadCount} unread`}>
+                {unreadCount > 9 ? "9+" : unreadCount}
+              </span>
+            )}
+          </button>
+          <NotificationsPopover
+            open={notifOpen}
+            loading={notifLoading}
+            error={notifError}
+            items={notifications}
+            markingId={markingNotifId}
+            onClose={onToggleNotif}
+            onMarkRead={onMarkNotifRead}
+            onRetry={onRetryNotif}
+          />
+        </div>
+        <button
+          type="button"
+          className="top-avatar top-avatar-btn"
+          onClick={onOpenSettings}
+          aria-label="Open account settings"
+        >
+          {userInitials}
+        </button>
       </div>
     </header>
   );
 }
 
-function Scanner({ onResult }: { onResult: (score: number) => void }) {
-  const [mode, setMode] = useState<"message" | "website" | "email">("message");
-  const [value, setValue] = useState("");
-  const placeholders = {
-    message: "Paste a suspicious text message, social media DM or chat here...",
-    website: "Enter a website address, e.g. https://example.com",
-    email: "Paste the full email content, including the subject and sender...",
-  };
-  const scan = () => onResult(value.trim() ? 87 : 0);
+function StatCard({
+  icon,
+  value,
+  label,
+  meta,
+  tone,
+}: {
+  icon: string;
+  value: string;
+  label: string;
+  meta: string;
+  tone: string;
+}) {
   return (
-    <section className="scanner-card">
-      <div className="scanner-head">
-        <div><span className="eyebrow"><Icon name="spark" size={15}/> AI THREAT ANALYSIS</span><h2>Check something suspicious</h2><p>Our AI checks for scam patterns, deceptive language and known threats.</p></div>
-        <span className="private-badge"><Icon name="shield" size={15}/> Private & encrypted</span>
+    <div className="stat-card">
+      <span className={`stat-icon ${tone}`}>
+        <Icon name={icon} />
+      </span>
+      <div>
+        <p>{label}</p>
+        <strong>{value}</strong>
+        <small>{meta}</small>
       </div>
-      <div className="scan-tabs">
-        {(["message", "website", "email"] as const).map((item) => <button key={item} onClick={() => setMode(item)} className={mode === item ? "active" : ""}><Icon name={item === "message" ? "message" : item === "website" ? "globe" : "mail"} size={18}/>{item === "message" ? "Message" : item === "website" ? "Website / URL" : "Email"}</button>)}
-      </div>
-      <div className={`input-shell ${mode === "website" ? "url-shell" : ""}`}>
-        {mode === "website" && <span className="url-icon"><Icon name="globe" size={18}/></span>}
-        {mode === "website" ? (
-          <input value={value} onChange={(e) => setValue(e.target.value)} placeholder={placeholders[mode]} />
-        ) : (
-          <textarea value={value} onChange={(e) => setValue(e.target.value)} placeholder={placeholders[mode]} maxLength={5000}/>
-        )}
-        <div className="input-foot">
-          <span>{value.length.toLocaleString()} / 5,000</span>
-          <span>Don’t include passwords or sensitive personal information.</span>
-        </div>
-      </div>
-      <button className="primary-button" onClick={scan}><Icon name="spark" size={18}/> Analyze for threats</button>
-    </section>
-  );
-}
-
-function RiskPanel({ score, clear }: { score: number; clear: () => void }) {
-  return (
-    <section className="result-card">
-      <div className="result-top">
-        <div className="risk-ring" style={{ "--risk": `${score * 3.6}deg` } as React.CSSProperties}><div><strong>{score}</strong><small>/ 100</small></div></div>
-        <div className="risk-summary"><span className="risk-pill"><Icon name="alert" size={14}/> HIGH RISK</span><h2>This appears to be a phishing attempt</h2><p>The content uses urgency, a suspicious link, and requests personal account details.</p></div>
-        <button className="result-close" onClick={clear}><Icon name="x" size={18}/></button>
-      </div>
-      <div className="signals">
-        <h3>Warning signs detected</h3>
-        <div className="signal-grid">
-          <div><span className="signal-icon"><Icon name="clock"/></span><p><strong>Urgent language</strong><small>Pressures you to act immediately</small></p></div>
-          <div><span className="signal-icon"><Icon name="link"/></span><p><strong>Misleading link</strong><small>Domain does not match the sender</small></p></div>
-          <div><span className="signal-icon"><Icon name="card"/></span><p><strong>Details requested</strong><small>Asks for sensitive account information</small></p></div>
-        </div>
-      </div>
-      <div className="recommendation"><span><Icon name="shield"/></span><div><h3>What you should do</h3><p>Do not click the link or reply. Delete this message and contact the organization through its official website if you’re concerned.</p></div></div>
-    </section>
-  );
-}
-
-function StatCard({ icon, value, label, meta, tone }: { icon: string; value: string; label: string; meta: string; tone: string }) {
-  return <div className="stat-card"><span className={`stat-icon ${tone}`}><Icon name={icon}/></span><div><p>{label}</p><strong>{value}</strong><small>{meta}</small></div></div>;
-}
-
-function HistoryList({ full = false }: { full?: boolean }) {
-  const rows = full ? history : history.slice(0, 4);
-  return (
-    <div className="history-list">
-      {rows.map((item, i) => <div className="history-row" key={item.source + i}>
-        <span className={`type-icon ${item.type.toLowerCase()}`}><Icon name={item.type === "Website" ? "globe" : item.type === "Message" ? "message" : "mail"} size={18}/></span>
-        <div className="history-source"><strong>{item.source}</strong><small>{item.type} · {item.time}</small></div>
-        <span className={`risk-tag ${item.risk.toLowerCase()}`}><i/>{item.risk}</span>
-        <span className="score">{item.score}<small>/100</small></span>
-        <button><Icon name="arrow" size={17}/></button>
-      </div>)}
     </div>
   );
 }
 
-function Overview({ showResult, setShowResult, go }: { showResult: number; setShowResult: (n: number) => void; go: (v: View) => void }) {
+function Overview({
+  isDemo,
+  summary,
+  summaryLoading,
+  summaryError,
+  riskBreakdown,
+  onRetrySummary,
+  showResult,
+  setShowResult,
+  onScanCompleted,
+  onSelectScan,
+  go,
+}: {
+  isDemo: boolean;
+  summary: DashboardSummaryResponse | null;
+  summaryLoading: boolean;
+  summaryError: string | null;
+  riskBreakdown: { safe: number; suspicious: number; highRisk: number };
+  onRetrySummary: () => void;
+  showResult: ScanResult | null;
+  setShowResult: (r: ScanResult | null) => void;
+  onScanCompleted: (r: ScanResult) => void;
+  onSelectScan: (id: string) => void;
+  go: (v: View) => void;
+}) {
+  const totalScans = summary ? String(summary.totalScans) : summaryLoading ? "—" : "0";
+  const scansMeta = summary
+    ? `+${summary.scansThisWeek} this week`
+    : "Your scans";
+  const threatsBlocked = summary ? String(summary.threatsBlocked) : summaryLoading ? "—" : "0";
+  const threatsMeta = summary
+    ? `${summary.threatsPercentage}% of your scans`
+    : "High risk detected";
+  const protectionScore = summary
+    ? `${summary.protectionScore}%`
+    : summaryLoading
+      ? "—"
+      : "—";
+  const protectionMeta = summary?.protectionLabel || "Status unavailable";
+
   return (
     <>
       <section className="welcome">
         <div className="hero-copy">
-          <span className="hero-kicker"><i /> AI DEFENCE NETWORK · ONLINE</span>
-          <h2>Know what’s real.<br/><em>Before you act.</em></h2>
-          <p>Instant intelligence for suspicious messages, links, and emails—built to make digital safety feel simple.</p>
+          <span className="hero-kicker">
+            <i /> AI DEFENCE NETWORK · {isDemo ? "DEMO WORKSPACE" : "PRIVATE ACCOUNT"}
+          </span>
+          <h2>
+            Know what’s real.
+            <br />
+            <em>Before you act.</em>
+          </h2>
+          <p>
+            Instant intelligence for suspicious messages, links, and emails—built to make
+            digital safety feel simple.
+          </p>
           <div className="hero-actions">
-            <button onClick={() => go("message")}><Icon name="spark" size={16}/> Start a smart scan</button>
-            <span><b>12.4M</b><small>threats identified</small></span>
+            <button type="button" onClick={() => go("message")}>
+              <Icon name="spark" size={16} /> Start a smart scan
+            </button>
+            <span>
+              <b>{summary ? `${summary.totalScans} Scans` : "0 Scans"}</b>
+              <small>
+                {isDemo && summary
+                  ? `${summary.demoStats.demoRecordsCount} demo samples separate`
+                  : "isolated to your account"}
+              </small>
+            </span>
           </div>
         </div>
         <div className="hero-visual">
-          <img src={shieldHero} alt="Translucent AI shield protected by security rings"/>
-          <span className="hero-float float-top"><i/> Live protection</span>
-          <span className="hero-float float-bottom"><Icon name="spark" size={13}/> AI confidence <b>99.8%</b></span>
+          <img
+            src={shieldHero}
+            alt="Translucent AI shield protected by security rings"
+          />
+          <span className="hero-float float-top">
+            <i /> Live protection
+          </span>
+          <span className="hero-float float-bottom">
+            <Icon name="spark" size={13} /> Hybrid Rules + Gemini
+          </span>
         </div>
       </section>
+
+      {summaryError && (
+        <div className="inline-alert error banner-gap" role="alert">
+          <Icon name="alert" size={15} />
+          <span>{summaryError}</span>
+          <button type="button" className="text-link-btn" onClick={onRetrySummary}>
+            Retry
+          </button>
+        </div>
+      )}
+
       <div className="stats-grid">
-        <StatCard icon="search" label="Total scans" value="24" meta="+6 this week" tone="blue"/>
-        <StatCard icon="alert" label="Threats blocked" value="7" meta="29% of scans" tone="red"/>
-        <StatCard icon="shield" label="Protection score" value="92%" meta="Excellent" tone="green"/>
+        <StatCard
+          icon="search"
+          label="Total scans"
+          value={totalScans}
+          meta={scansMeta}
+          tone="blue"
+        />
+        <StatCard
+          icon="alert"
+          label="Threats blocked"
+          value={threatsBlocked}
+          meta={threatsMeta}
+          tone="red"
+        />
+        <StatCard
+          icon="shield"
+          label="Protection score"
+          value={protectionScore}
+          meta={protectionMeta}
+          tone="green"
+        />
       </div>
-      {showResult > 0 ? <RiskPanel score={showResult} clear={() => setShowResult(0)}/> : <Scanner onResult={setShowResult}/>}
+
+      {summary && (
+        <div className="risk-dist-bar">
+          <span>
+            <b>Your Risk Distribution:</b>{" "}
+            <em className="dist-safe">{riskBreakdown.safe} Safe</em> ·{" "}
+            <em className="dist-susp">{riskBreakdown.suspicious} Suspicious</em> ·{" "}
+            <em className="dist-high">{riskBreakdown.highRisk} High Risk</em>
+          </span>
+          <span className="dist-note">{summary.demoStats.note}</span>
+        </div>
+      )}
+
+      {showResult ? (
+        <RiskPanel result={showResult} clear={() => setShowResult(null)} />
+      ) : (
+        <Scanner
+          onResult={(res) => {
+            setShowResult(res);
+            onScanCompleted(res);
+          }}
+        />
+      )}
+
       <div className="content-grid">
         <section className="panel recent">
-          <div className="panel-head"><div><h3>Recent scans</h3><p>Your latest security checks</p></div><button onClick={() => go("history")}>View all <Icon name="arrow" size={16}/></button></div>
-          <HistoryList/>
+          <div className="panel-head">
+            <div>
+              <h3>Recent scans</h3>
+              <p>
+                {isDemo
+                  ? "Latest security checks (demo rows clearly labeled)"
+                  : "Your private account security checks"}
+              </p>
+            </div>
+            <button type="button" onClick={() => go("history")}>
+              View all <Icon name="arrow" size={16} />
+            </button>
+          </div>
+          <HistoryList
+            items={summary?.recentScans || []}
+            loading={summaryLoading && !summary}
+            emptyMessage="No scan activity yet. Run your first scan above!"
+            onSelect={onSelectScan}
+          />
         </section>
         <section className="panel tip-panel">
           <span className="tip-label">WEEKLY SAFETY TIP</span>
-          <div className="tip-art"><span className="tip-phone"><Icon name="message" size={30}/><i>!</i></span><span className="tip-lock"><Icon name="shield" size={22}/></span></div>
-          <h3>Pause before you act</h3>
-          <p>Scammers create urgency to stop you thinking clearly. Take a moment and verify the request independently.</p>
-          <button onClick={() => go("safety")}>Visit Safety Centre <Icon name="arrow" size={16}/></button>
+          <div className="tip-art">
+            <span className="tip-phone">
+              <Icon name="message" size={30} />
+              <i>!</i>
+            </span>
+            <span className="tip-lock">
+              <Icon name="shield" size={22} />
+            </span>
+          </div>
+          <h3>{summary?.weeklyTip.title || "Pause before you act"}</h3>
+          <p>
+            {summary?.weeklyTip.body ||
+              "Scammers create urgency to stop you thinking clearly. Take a moment and verify the request independently."}
+          </p>
+          <button type="button" onClick={() => go("safety")}>
+            Visit Safety Centre <Icon name="arrow" size={16} />
+          </button>
         </section>
       </div>
     </>
   );
 }
 
-function DedicatedScanner({ type }: { type: "message" | "website" | "email" }) {
-  const [value, setValue] = useState("");
-  const [result, setResult] = useState(0);
-  const copy = {
-    message: ["Message Scanner", "Check texts, DMs and chat messages for manipulation or fraud.", "Paste the suspicious message here...", "Analyze message"],
-    website: ["Website & URL Scanner", "Inspect a link before you visit it. We check reputation, redirects and impersonation.", "https://suspicious-website.com", "Scan website"],
-    email: ["Email Analyzer", "Uncover spoofed senders, dangerous links and social-engineering tactics.", "Paste the email subject, sender and full message here...", "Analyze email"],
-  }[type];
-  if (result) return <RiskPanel score={result} clear={() => setResult(0)}/>;
+function HistoryPage({
+  isDemo,
+  refreshTick,
+  onSelectScan,
+  onRequestDelete,
+  onNotify,
+}: {
+  isDemo: boolean;
+  refreshTick: number;
+  onSelectScan: (id: string) => void;
+  onRequestDelete: (item: DeleteTarget) => void;
+  onNotify: (msg: string) => void;
+}) {
+  const [searchInput, setSearchInput] = useState("");
+  const [debouncedQ, setDebouncedQ] = useState("");
+  const [typeFilter, setTypeFilter] = useState("all");
+  const [riskFilter, setRiskFilter] = useState("all");
+  const [includeDemo, setIncludeDemo] = useState(isDemo);
+  const [page, setPage] = useState(1);
+  const limit = 8;
+
+  const [items, setItems] = useState<HistoryListItem[]>([]);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [demoIncluded, setDemoIncluded] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState<"csv" | "json" | null>(null);
+
+  useEffect(() => {
+    setIncludeDemo(isDemo);
+  }, [isDemo]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedQ(searchInput.trim());
+      setPage(1);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+
+  const effectiveIncludeDemo = isDemo ? includeDemo : false;
+
+  const loadHistory = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetchScans({
+        q: debouncedQ || undefined,
+        type: typeFilter,
+        risk: riskFilter,
+        include_demo: effectiveIncludeDemo,
+        page,
+        limit,
+      });
+      setItems(res.items);
+      setTotal(res.pagination.total);
+      setTotalPages(res.pagination.totalPages);
+      setDemoIncluded(res.demoRecordsIncluded);
+      if (page > res.pagination.totalPages) {
+        setPage(res.pagination.totalPages);
+      }
+    } catch (err) {
+      setError(getFriendlyErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [debouncedQ, typeFilter, riskFilter, effectiveIncludeDemo, page]);
+
+  useEffect(() => {
+    void loadHistory();
+  }, [loadHistory, refreshTick]);
+
+  const handleExport = async (format: "csv" | "json") => {
+    if (exporting) return;
+    setExporting(format);
+    setError(null);
+    try {
+      const { blob, filename } = await exportScansReport(format, {
+        q: debouncedQ || undefined,
+        type: typeFilter,
+        risk: riskFilter,
+        include_demo: effectiveIncludeDemo,
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      onNotify(`Exported ${format.toUpperCase()} report (${filename}).`);
+    } catch (err) {
+      setError(getFriendlyErrorMessage(err));
+    } finally {
+      setExporting(null);
+    }
+  };
+
   return (
-    <section className="dedicated">
-      <div className="dedicated-intro"><span className={`large-icon ${type}`}><Icon name={type === "message" ? "message" : type === "website" ? "globe" : "mail"} size={28}/></span><h2>{copy[0]}</h2><p>{copy[1]}</p></div>
-      <div className="dedicated-card">
-        <label>{type === "website" ? "Website address" : `${type[0].toUpperCase() + type.slice(1)} content`}</label>
-        {type === "website" ? <input value={value} onChange={e => setValue(e.target.value)} placeholder={copy[2]}/> : <textarea value={value} onChange={e => setValue(e.target.value)} placeholder={copy[2]}/>}
-        <div className="dedicated-foot"><span><Icon name="shield" size={15}/> Your content is encrypted and never stored</span><button onClick={() => setResult(87)}><Icon name="spark" size={17}/>{copy[3]}</button></div>
+    <section className="page-panel">
+      <div className="page-title">
+        <div>
+          <h2>Your scan history</h2>
+          <p>
+            Review the content you’ve checked and the threats we found.
+            {isDemo && demoIncluded > 0 ? ` (${demoIncluded} demo sample rows shown)` : ""}
+          </p>
+        </div>
+        <div className="export-group">
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => void handleExport("csv")}
+            disabled={exporting !== null}
+          >
+            <Icon name="upload" size={17} />{" "}
+            {exporting === "csv" ? "Exporting..." : "Export CSV"}
+          </button>
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => void handleExport("json")}
+            disabled={exporting !== null}
+          >
+            <Icon name="upload" size={17} />{" "}
+            {exporting === "json" ? "Exporting..." : "Export JSON"}
+          </button>
+        </div>
       </div>
-      <div className="checks"><h3>What Shield checks</h3><div><span><Icon name="check"/>Manipulative language</span><span><Icon name="check"/>Known malicious links</span><span><Icon name="check"/>Sender impersonation</span><span><Icon name="check"/>Requests for sensitive data</span></div></div>
+
+      <div className="history-tools">
+        <div>
+          <Icon name="search" size={18} />
+          <input
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Search scans..."
+            aria-label="Search scans"
+          />
+        </div>
+        <select
+          className="filter-select"
+          aria-label="Filter by scan type"
+          value={typeFilter}
+          onChange={(e) => {
+            setTypeFilter(e.target.value);
+            setPage(1);
+          }}
+        >
+          <option value="all">All scan types</option>
+          <option value="message">Messages</option>
+          <option value="website">Websites</option>
+          <option value="email">Emails</option>
+        </select>
+        <select
+          className="filter-select"
+          aria-label="Filter by risk result"
+          value={riskFilter}
+          onChange={(e) => {
+            setRiskFilter(e.target.value);
+            setPage(1);
+          }}
+        >
+          <option value="all">All results</option>
+          <option value="HIGH RISK">HIGH RISK</option>
+          <option value="SUSPICIOUS">SUSPICIOUS</option>
+          <option value="SAFE">SAFE</option>
+        </select>
+        {isDemo && (
+          <label className="demo-toggle-pill">
+            <input
+              type="checkbox"
+              checked={includeDemo}
+              onChange={(e) => {
+                setIncludeDemo(e.target.checked);
+                setPage(1);
+              }}
+            />
+            <span>Demo samples</span>
+          </label>
+        )}
+      </div>
+
+      {error && (
+        <div className="inline-alert error banner-gap" role="alert">
+          <Icon name="alert" size={15} />
+          <span>{error}</span>
+          <button type="button" className="text-link-btn" onClick={() => void loadHistory()}>
+            Retry
+          </button>
+        </div>
+      )}
+
+      <HistoryList
+        items={items}
+        loading={loading}
+        emptyMessage={
+          debouncedQ || typeFilter !== "all" || riskFilter !== "all"
+            ? "No scans match your current filters."
+            : "No scan history records yet."
+        }
+        onSelect={onSelectScan}
+        onDelete={(item) =>
+          onRequestDelete({ id: item.id, source: item.source, isDemo: item.isDemo })
+        }
+        showDelete
+      />
+
+      {total > 0 && (
+        <div className="pagination-bar">
+          <span>
+            Showing page <strong>{page}</strong> of <strong>{totalPages}</strong> ({total}{" "}
+            total)
+          </span>
+          <div className="pagination-actions">
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={page <= 1 || loading}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={page >= totalPages || loading}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
 
-function HistoryPage() {
-  return <section className="page-panel"><div className="page-title"><div><h2>Your scan history</h2><p>Review the content you’ve checked and the threats we found.</p></div><button className="secondary-button"><Icon name="upload" size={17}/> Export report</button></div><div className="history-tools"><div><Icon name="search" size={18}/><input placeholder="Search scans..."/></div><button>All scan types <Icon name="chevron" size={15}/></button><button>All results <Icon name="chevron" size={15}/></button></div><HistoryList full/></section>;
-}
+function SafetyPage({
+  onOpenArticle,
+  onOpenEmergency,
+}: {
+  onOpenArticle: (slug: string) => void;
+  onOpenEmergency: () => void;
+}) {
+  const [search, setSearch] = useState("");
+  const [debouncedQ, setDebouncedQ] = useState("");
+  const [articles, setArticles] = useState<SafetyArticleSummary[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-function SafetyPage() {
-  return <><section className="safety-hero"><span className="eyebrow">SCAM AWARENESS</span><h2>Knowledge is your strongest shield.</h2><p>Simple, practical guidance to help you recognize online scams and protect the people you care about.</p><div className="safety-search"><Icon name="search"/><input placeholder="Search safety topics..."/></div></section><div className="article-grid">{safetyArticles.map(a => <article key={a.title}><div className={`article-art ${a.color}`}><span><Icon name={a.icon} size={34}/></span></div><div><span>{a.tag}</span><h3>{a.title}</h3><p>{a.read}</p><button>Read guide <Icon name="arrow" size={15}/></button></div></article>)}</div><section className="emergency"><span><Icon name="alert"/></span><div><h3>Think you’ve already been scammed?</h3><p>Act quickly. Follow our step-by-step response guide to limit the damage.</p></div><button>Get immediate help <Icon name="external" size={16}/></button></section></>;
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedQ(search.trim()), 250);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  const loadArticles = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetchSafetyArticles(debouncedQ || undefined);
+      setArticles(res.articles);
+    } catch (err) {
+      setError(getFriendlyErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [debouncedQ]);
+
+  useEffect(() => {
+    void loadArticles();
+  }, [loadArticles]);
+
+  return (
+    <>
+      <section className="safety-hero">
+        <span className="eyebrow">SCAM AWARENESS</span>
+        <h2>Knowledge is your strongest shield.</h2>
+        <p>
+          Simple, practical guidance to help you recognize online scams and protect the
+          people you care about.
+        </p>
+        <div className="safety-search">
+          <Icon name="search" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search safety topics..."
+            aria-label="Search safety topics"
+          />
+        </div>
+      </section>
+
+      {error && (
+        <div className="inline-alert error banner-gap" role="alert">
+          <Icon name="alert" size={15} />
+          <span>{error}</span>
+          <button type="button" className="text-link-btn" onClick={() => void loadArticles()}>
+            Retry
+          </button>
+        </div>
+      )}
+
+      {loading && articles.length === 0 ? (
+        <div className="empty-state panel banner-gap">Loading safety guides...</div>
+      ) : articles.length === 0 ? (
+        <div className="empty-state panel banner-gap">
+          No safety guides matched "{debouncedQ}".
+        </div>
+      ) : (
+        <div className="article-grid">
+          {articles.map((a) => (
+            <article key={a.slug}>
+              <div className={`article-art ${a.color}`}>
+                <span>
+                  <Icon name={a.icon} size={34} />
+                </span>
+              </div>
+              <div>
+                <span>{a.tag}</span>
+                <h3>{a.title}</h3>
+                <p>{a.readTime}</p>
+                <button type="button" onClick={() => onOpenArticle(a.slug)}>
+                  Read guide <Icon name="arrow" size={15} />
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+
+      <section className="emergency">
+        <span>
+          <Icon name="alert" />
+        </span>
+        <div>
+          <h3>Think you’ve already been scammed?</h3>
+          <p>Act quickly. Follow our step-by-step response guide to limit the damage.</p>
+        </div>
+        <button type="button" onClick={onOpenEmergency}>
+          Get immediate help <Icon name="external" size={16} />
+        </button>
+      </section>
+    </>
+  );
 }
 
 export default function App() {
+  const { user, status: authStatus, sessionNotice, logout, deleteAccount, updateLocalUserName } = useAuth();
   const [view, setView] = useState<View>("overview");
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [result, setResult] = useState(0);
-  const title = useMemo(() => navItems.find(n => n.id === view)?.label || "Overview", [view]);
+  const [overviewResult, setOverviewResult] = useState<ScanResult | null>(null);
+  const [refreshTick, setRefreshTick] = useState(0);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  // Dashboard & Health state
+  const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [healthError, setHealthError] = useState<string | null>(null);
+  const [summary, setSummary] = useState<DashboardSummaryResponse | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [summaryError, setSummaryError] = useState<string | null>(null);
+  const [riskBreakdown, setRiskBreakdown] = useState({
+    safe: 0,
+    suspicious: 0,
+    highRisk: 0,
+  });
+
+  // Notifications state
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [notifLoading, setNotifLoading] = useState(false);
+  const [notifError, setNotifError] = useState<string | null>(null);
+  const [markingNotifId, setMarkingNotifId] = useState<string | null>(null);
+
+  // Settings & Plus modal state
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsLoading, setSettingsLoading] = useState(false);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
+  const [settingsData, setSettingsData] = useState<SettingsResponse | null>(null);
+  const [deleteAccountOpen, setDeleteAccountOpen] = useState(false);
+  const [plusOpen, setPlusOpen] = useState(false);
+
+  // History Detail & Delete modals
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const [detailData, setDetailData] = useState<ScanResult | null>(null);
+
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  // Safety Article & Emergency modals
+  const [articleOpen, setArticleOpen] = useState(false);
+  const [articleLoading, setArticleLoading] = useState(false);
+  const [articleError, setArticleError] = useState<string | null>(null);
+  const [articleData, setArticleData] = useState<SafetyArticleDetail | null>(null);
+
+  const [emergencyOpen, setEmergencyOpen] = useState(false);
+  const [emergencyLoading, setEmergencyLoading] = useState(false);
+  const [emergencyError, setEmergencyError] = useState<string | null>(null);
+  const [emergencyData, setEmergencyData] = useState<SafetyEmergencyResponse | null>(null);
+
+  const [toast, setToast] = useState<string | null>(null);
+
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = window.setTimeout(() => setToast(null), 3500);
+    return () => window.clearTimeout(t);
+  }, [toast]);
+
+  useEffect(() => {
+    document.title = "AI Scam Shield — Detect, Explain & Prevent Digital Scams";
+  }, []);
+
+  const clearPrivateState = useCallback(() => {
+    setView("overview");
+    setMobileOpen(false);
+    setOverviewResult(null);
+    setSummary(null);
+    setSummaryError(null);
+    setRiskBreakdown({ safe: 0, suspicious: 0, highRisk: 0 });
+    setNotifOpen(false);
+    setNotifications([]);
+    setUnreadCount(0);
+    setNotifError(null);
+    setSettingsOpen(false);
+    setSettingsData(null);
+    setDeleteAccountOpen(false);
+    setDetailOpen(false);
+    setDetailData(null);
+    setDeleteTarget(null);
+  }, []);
+
+  const loadHealth = useCallback(async () => {
+    try {
+      const res = await fetchHealth();
+      setHealth(res);
+      setHealthError(null);
+    } catch (err) {
+      setHealthError(getFriendlyErrorMessage(err));
+    }
+  }, []);
+
+  const loadSummary = useCallback(async () => {
+    if (!user) return;
+    setSummaryLoading(true);
+    setSummaryError(null);
+    try {
+      const data = await fetchDashboardSummary(user.isDemo);
+      setSummary(data);
+
+      if (data.totalScans === 0) {
+        setRiskBreakdown({ safe: 0, suspicious: 0, highRisk: 0 });
+      } else {
+        const realRes = await fetchScans({
+          include_demo: false,
+          page: 1,
+          limit: 50,
+        });
+        let safe = 0;
+        let suspicious = 0;
+        let highRisk = 0;
+        for (const item of realRes.items) {
+          if (item.riskLevel === "SAFE") safe += 1;
+          else if (item.riskLevel === "SUSPICIOUS") suspicious += 1;
+          else highRisk += 1;
+        }
+        setRiskBreakdown({ safe, suspicious, highRisk });
+      }
+    } catch (err) {
+      setSummaryError(getFriendlyErrorMessage(err));
+    } finally {
+      setSummaryLoading(false);
+    }
+  }, [user]);
+
+  const loadNotifications = useCallback(async () => {
+    if (!user) return;
+    setNotifLoading(true);
+    setNotifError(null);
+    try {
+      const data = await fetchNotifications();
+      setNotifications(data.items);
+      setUnreadCount(data.unreadCount);
+    } catch (err) {
+      setNotifError(getFriendlyErrorMessage(err));
+    } finally {
+      setNotifLoading(false);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (authStatus === "authenticated" && user) {
+      void loadHealth();
+      void loadSummary();
+      void loadNotifications();
+    } else if (authStatus === "unauthenticated") {
+      clearPrivateState();
+    }
+  }, [authStatus, user?.id, loadHealth, loadSummary, loadNotifications, clearPrivateState]);
+
+  const handleScanCompleted = useCallback(() => {
+    setRefreshTick((t) => t + 1);
+    void loadSummary();
+    void loadNotifications();
+  }, [loadSummary, loadNotifications]);
+
+  const handleLogout = async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await logout();
+      clearPrivateState();
+    } finally {
+      setLoggingOut(false);
+    }
+  };
+
+  const handleOpenSettings = async () => {
+    if (!user) return;
+    setSettingsOpen(true);
+    setSettingsLoading(true);
+    setSettingsError(null);
+    try {
+      const data = await fetchSettings();
+      setSettingsData(data);
+    } catch (err) {
+      setSettingsError(getFriendlyErrorMessage(err));
+    } finally {
+      setSettingsLoading(false);
+    }
+  };
+
+  const handleOpenScanDetail = async (scanId: string) => {
+    setDetailOpen(true);
+    setDetailLoading(true);
+    setDetailError(null);
+    setDetailData(null);
+    try {
+      const data = await fetchScanDetail(scanId);
+      setDetailData(data);
+    } catch (err) {
+      setDetailError(getFriendlyErrorMessage(err));
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await deleteScan(deleteTarget.id);
+      const deletedId = deleteTarget.id;
+      setDeleteTarget(null);
+      if (detailData?.id === deletedId) {
+        setDetailOpen(false);
+        setDetailData(null);
+      }
+      if (overviewResult?.id === deletedId) {
+        setOverviewResult(null);
+      }
+      setRefreshTick((t) => t + 1);
+      void loadSummary();
+      showToast("Scan deleted from history.");
+    } catch (err) {
+      setDeleteError(getFriendlyErrorMessage(err));
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const handleOpenArticle = async (slug: string) => {
+    setArticleOpen(true);
+    setArticleLoading(true);
+    setArticleError(null);
+    setArticleData(null);
+    try {
+      const data = await fetchSafetyArticleDetail(slug);
+      setArticleData(data);
+    } catch (err) {
+      setArticleError(getFriendlyErrorMessage(err));
+    } finally {
+      setArticleLoading(false);
+    }
+  };
+
+  const handleOpenEmergency = async () => {
+    setEmergencyOpen(true);
+    setEmergencyLoading(true);
+    setEmergencyError(null);
+    try {
+      const data = await fetchEmergencyGuidance();
+      setEmergencyData(data);
+    } catch (err) {
+      setEmergencyError(getFriendlyErrorMessage(err));
+    } finally {
+      setEmergencyLoading(false);
+    }
+  };
+
+  const handleMarkNotifRead = async (id: string) => {
+    setMarkingNotifId(id);
+    try {
+      await markNotificationRead(id);
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === id ? { ...n, read: true } : n)),
+      );
+      setUnreadCount((c) => Math.max(0, c - 1));
+    } catch (err) {
+      showToast(getFriendlyErrorMessage(err));
+    } finally {
+      setMarkingNotifId(null);
+    }
+  };
+
+  const title = useMemo(
+    () => navItems.find((n) => n.id === view)?.label || "Overview",
+    [view],
+  );
+
+  // Guard protected application routes: never render dashboard or private data while unauthenticated
+  if (authStatus === "loading") {
+    return (
+      <div className="auth-shell">
+        <div className="auth-loading-card">
+          <div className="logo-mark">
+            <Icon name="shield" size={24} />
+          </div>
+          <p>Verifying secure session...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <AuthScreen initialNotice={sessionNotice} />;
+  }
+
+  const userName = settingsData?.user.fullName || summary?.user.fullName || user.fullName;
+  const userInitials = settingsData?.user.initials || summary?.user.initials || user.initials;
+  const planTier = settingsData?.user.planTier || summary?.user.planTier || user.planTier;
+  const sidebarHistoryCount = summary
+    ? summary.totalScans + (user.isDemo ? summary.demoStats.demoRecordsCount : 0)
+    : null;
+
   return (
     <div className="app-shell">
-      <Sidebar active={view} onChange={setView} open={mobileOpen} close={() => setMobileOpen(false)}/>
+      <Sidebar
+        active={view}
+        onChange={(nextView) => {
+          setView(nextView);
+          setNotifOpen(false);
+        }}
+        open={mobileOpen}
+        close={() => setMobileOpen(false)}
+        historyBadgeCount={sidebarHistoryCount}
+        userName={userName}
+        userInitials={userInitials}
+        planTier={planTier}
+        isDemo={user.isDemo}
+        onOpenSettings={() => void handleOpenSettings()}
+        onOpenPlus={() => setPlusOpen(true)}
+        onLogout={() => void handleLogout()}
+        loggingOut={loggingOut}
+      />
       <main className="main">
-        <Header title={title} openMenu={() => setMobileOpen(true)}/>
+        <Header
+          title={title}
+          openMenu={() => setMobileOpen(true)}
+          health={health}
+          healthError={healthError}
+          unreadCount={unreadCount}
+          notifOpen={notifOpen}
+          onToggleNotif={() => {
+            const next = !notifOpen;
+            setNotifOpen(next);
+            if (next) void loadNotifications();
+          }}
+          notifLoading={notifLoading}
+          notifError={notifError}
+          notifications={notifications}
+          markingNotifId={markingNotifId}
+          onMarkNotifRead={(id) => void handleMarkNotifRead(id)}
+          onRetryNotif={() => void loadNotifications()}
+          userInitials={userInitials}
+          onOpenSettings={() => void handleOpenSettings()}
+        />
         <div className="main-content">
-          {view === "overview" && <Overview showResult={result} setShowResult={setResult} go={setView}/>}
-          {view === "message" && <DedicatedScanner type="message"/>}
-          {view === "website" && <DedicatedScanner type="website"/>}
-          {view === "email" && <DedicatedScanner type="email"/>}
-          {view === "history" && <HistoryPage/>}
-          {view === "safety" && <SafetyPage/>}
+          {view === "overview" && (
+            <Overview
+              isDemo={user.isDemo}
+              summary={summary}
+              summaryLoading={summaryLoading}
+              summaryError={summaryError}
+              riskBreakdown={riskBreakdown}
+              onRetrySummary={() => void loadSummary()}
+              showResult={overviewResult}
+              setShowResult={setOverviewResult}
+              onScanCompleted={handleScanCompleted}
+              onSelectScan={(id) => void handleOpenScanDetail(id)}
+              go={setView}
+            />
+          )}
+          {view === "message" && (
+            <DedicatedScanner
+              key={`${user.id}-message`}
+              type="message"
+              onScanComplete={handleScanCompleted}
+            />
+          )}
+          {view === "website" && (
+            <DedicatedScanner
+              key={`${user.id}-website`}
+              type="website"
+              onScanComplete={handleScanCompleted}
+            />
+          )}
+          {view === "email" && (
+            <DedicatedScanner
+              key={`${user.id}-email`}
+              type="email"
+              onScanComplete={handleScanCompleted}
+            />
+          )}
+          {view === "history" && (
+            <HistoryPage
+              isDemo={user.isDemo}
+              refreshTick={refreshTick}
+              onSelectScan={(id) => void handleOpenScanDetail(id)}
+              onRequestDelete={(target) => {
+                setDeleteError(null);
+                setDeleteTarget(target);
+              }}
+              onNotify={showToast}
+            />
+          )}
+          {view === "safety" && (
+            <SafetyPage
+              onOpenArticle={(slug) => void handleOpenArticle(slug)}
+              onOpenEmergency={() => void handleOpenEmergency()}
+            />
+          )}
         </div>
       </main>
+
+      <ScanDetailModal
+        open={detailOpen}
+        loading={detailLoading}
+        error={detailError}
+        detail={detailData}
+        onClose={() => setDetailOpen(false)}
+        onDeleteRequest={(scan) => {
+          setDeleteError(null);
+          setDeleteTarget({
+            id: scan.id,
+            source: scan.sourcePreview,
+            isDemo: scan.isDemo,
+          });
+        }}
+      />
+
+      <DeleteConfirmModal
+        target={deleteTarget}
+        deleting={deleting}
+        error={deleteError}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => void handleConfirmDelete()}
+      />
+
+      <SafetyArticleModal
+        open={articleOpen}
+        loading={articleLoading}
+        error={articleError}
+        article={articleData}
+        onClose={() => setArticleOpen(false)}
+      />
+
+      <EmergencyHelpModal
+        open={emergencyOpen}
+        loading={emergencyLoading}
+        error={emergencyError}
+        data={emergencyData}
+        onClose={() => setEmergencyOpen(false)}
+      />
+
+      <SettingsModal
+        open={settingsOpen}
+        loading={settingsLoading}
+        error={settingsError}
+        settings={settingsData}
+        onClose={() => setSettingsOpen(false)}
+        onUpdated={(next) => {
+          setSettingsData(next);
+          updateLocalUserName(next.user.fullName, next.user.initials);
+          void loadSummary();
+        }}
+        onNotify={showToast}
+        onDeleteAccountRequest={
+          !user.isDemo
+            ? () => {
+                setSettingsOpen(false);
+                setDeleteAccountOpen(true);
+              }
+            : undefined
+        }
+      />
+
+      <DeleteAccountModal
+        open={deleteAccountOpen}
+        userEmail={user.email}
+        onCancel={() => setDeleteAccountOpen(false)}
+        onConfirm={async (password) => {
+          await deleteAccount(password);
+          clearPrivateState();
+        }}
+      />
+
+      <PlusInfoModal
+        open={plusOpen}
+        userName={userName}
+        isDemo={user.isDemo}
+        onClose={() => setPlusOpen(false)}
+      />
+
+      {toast && (
+        <div className="toast-banner" role="status" aria-live="polite">
+          <Icon name="check" size={16} />
+          <span>{toast}</span>
+        </div>
+      )}
     </div>
   );
 }

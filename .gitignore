@@ -1,0 +1,44 @@
+# Python / Backend
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Environment & Secrets (preserve templates)
+.env
+.env.*
+!.env.example
+
+# Databases & Local Runtime State
+*.db
+*.sqlite
+*.sqlite3
+*.log
+logs/
+
+# Frontend / Node
+node_modules/
+dist/
+build/
+.cache/
+.vite/
+vite.config.*.timestamp-*
+*.tsbuildinfo
+
+# Generated Archives & Temp Files
+*.zip
+.tmp-*
+.claude-replay.*
+
+# Platform-managed state
+/.figma/design-context/
+/.plugins/
+/.opencode-skills/
+
+# OS Noise
+.DS_Store
+Thumbs.db

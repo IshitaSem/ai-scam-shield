@@ -85,3 +85,48 @@ def test_nginx_security_template_uses_modern_http2_and_deduplicates_api_headers(
         "Permissions-Policy",
     ):
         assert f"proxy_hide_header {hdr};" in text
+
+
+def test_cross_origin_allowlisted_vercel_origin_with_sec_fetch_cross_site_allowed(anon_client, monkeypatch: pytest.MonkeyPatch):
+    """Allowlisted CORS origins must pass login/demo even when browsers send Sec-Fetch-Site: cross-site."""
+    monkeypatch.setenv("FRONTEND_ORIGIN", "https://aiscamshield-dun.vercel.app/")
+    monkeypatch.setenv("CORS_ORIGINS", "https://aiscamshield-dun.vercel.app/")
+    from app.config import get_settings
+
+    get_settings.cache_clear()
+    cfg = get_settings()
+    assert cfg.allowed_origins == ["https://aiscamshield-dun.vercel.app"]
+
+    # Trusted CORS Origin + Sec-Fetch-Site: cross-site is permitted
+    ok_res = anon_client.post(
+        "/api/auth/demo",
+        headers={
+            "Origin": "https://aiscamshield-dun.vercel.app",
+            "Sec-Fetch-Site": "cross-site",
+        },
+    )
+    assert ok_res.status_code == 200
+
+    # Untrusted Origin + Sec-Fetch-Site: cross-site remains blocked (403 CSRF_ERROR)
+    evil_res = anon_client.post(
+        "/api/auth/demo",
+        headers={
+            "Origin": "https://evil.attacker.com",
+            "Sec-Fetch-Site": "cross-site",
+        },
+    )
+    assert evil_res.status_code == 403
+    assert evil_res.json()["error"]["code"] == "CSRF_ERROR"
+
+    # Missing Origin + Sec-Fetch-Site: cross-site remains blocked (403 CSRF_ERROR)
+    no_origin_res = anon_client.post(
+        "/api/auth/demo",
+        headers={"Sec-Fetch-Site": "cross-site"},
+    )
+    assert no_origin_res.status_code == 403
+    assert no_origin_res.json()["error"]["code"] == "CSRF_ERROR"
+
+
+def test_cors_exposes_download_and_retry_headers():
+    main_src = (Path(__file__).resolve().parent.parent / "app" / "main.py").read_text(encoding="utf-8")
+    assert 'expose_headers=["Content-Disposition", "Retry-After", "X-Request-ID"]' in main_src

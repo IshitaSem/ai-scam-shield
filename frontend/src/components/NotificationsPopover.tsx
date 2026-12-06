@@ -1,5 +1,6 @@
 import { getFriendlyErrorMessage } from "@/services/api";
 import type { NotificationItem } from "@/types/api";
+import { normalizeBrandCopy } from "./BrandLogo";
 import { Icon } from "./Icon";
 
 function formatNotifTime(iso: string): string {
@@ -60,7 +61,7 @@ export function NotificationsPopover({
             </button>
           </div>
         ) : items.length === 0 ? (
-          <div className="empty-state">No notifications yet.</div>
+          <div className="empty-state">No Threatora alerts yet.</div>
         ) : (
           items.map((item) => (
             <div
@@ -70,11 +71,11 @@ export function NotificationsPopover({
               <div className="notif-item-top">
                 <span className="notif-title">
                   {!item.read && <i className="unread-dot" />}
-                  {item.title}
+                  {normalizeBrandCopy(item.title)}
                 </span>
                 {item.isDemo && <span className="demo-pill">Demo</span>}
               </div>
-              <p>{item.body}</p>
+              <p>{normalizeBrandCopy(item.body)}</p>
               <div className="notif-foot">
                 <small>{formatNotifTime(item.createdAt)}</small>
                 {!item.read && (

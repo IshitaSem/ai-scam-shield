@@ -135,9 +135,10 @@ class Settings(BaseSettings):
 
     @property
     def allowed_origins(self) -> List[str]:
-        origins = [item.strip() for item in self.cors_origins.split(",") if item.strip()]
-        if self.frontend_origin and self.frontend_origin not in origins:
-            origins.insert(0, self.frontend_origin)
+        origins = [item.strip().rstrip("/") for item in self.cors_origins.split(",") if item.strip().rstrip("/")]
+        fe_origin = (self.frontend_origin or "").strip().rstrip("/")
+        if fe_origin and fe_origin not in origins:
+            origins.insert(0, fe_origin)
         return origins
 
     @property

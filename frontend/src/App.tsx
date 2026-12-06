@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import shieldHero from "./assets/ai-shield-hero.jpg";
 import { AuthScreen } from "./components/AuthScreen";
+import { BrandLogo, BrandMark, normalizeBrandCopy } from "./components/BrandLogo";
 import { DedicatedScanner } from "./components/DedicatedScanner";
+import { HeroShieldVisual } from "./components/HeroShieldVisual";
 import { HistoryList } from "./components/HistoryList";
 import { Icon } from "./components/Icon";
 import {
@@ -56,20 +57,6 @@ const navItems: { id: View; label: string; icon: string }[] = [
   { id: "safety", label: "Safety centre", icon: "book" },
 ];
 
-function Logo() {
-  return (
-    <div className="logo-wrap">
-      <div className="logo-mark">
-        <Icon name="shield" size={24} />
-      </div>
-      <div>
-        <div className="logo-name">AI Scam Shield</div>
-        <div className="logo-sub">PERSONAL CYBER DEFENCE</div>
-      </div>
-    </div>
-  );
-}
-
 function Sidebar({
   active,
   onChange,
@@ -111,7 +98,7 @@ function Sidebar({
       )}
       <aside className={`sidebar ${open ? "sidebar-open" : ""}`}>
         <div className="side-head">
-          <Logo />
+          <BrandLogo compact />
           <button
             type="button"
             className="mobile-close"
@@ -145,10 +132,10 @@ function Sidebar({
         <div className="sidebar-bottom">
           <div className="pro-card">
             <span>
-              <Icon name="spark" size={16} /> Shield Plus
+              <Icon name="spark" size={16} /> Threatora Plus
             </span>
-            <h4>Stay protected everywhere</h4>
-            <p>Unlock real-time browser and inbox protection.</p>
+            <h4>Detect. Defend. Stay Ahead.</h4>
+            <p>Continuous browser and inbox protection powered by Threatora.</p>
             <button type="button" onClick={onOpenPlus}>
               Explore Plus <Icon name="arrow" size={15} />
             </button>
@@ -242,7 +229,7 @@ function Header({
       </button>
       <div>
         <h1>{title}</h1>
-        <p>Your AI-powered layer of protection</p>
+        <p>Threatora Shield · Detect. Defend. Stay Ahead.</p>
       </div>
       <div className="top-actions">
         <span className={`status ${statusTone}`}>
@@ -359,16 +346,16 @@ function Overview({
       <section className="welcome">
         <div className="hero-copy">
           <span className="hero-kicker">
-            <i /> AI DEFENCE NETWORK · {isDemo ? "DEMO WORKSPACE" : "PRIVATE ACCOUNT"}
+            <i /> THREATORA DEFENCE NETWORK · {isDemo ? "DEMO WORKSPACE" : "PRIVATE ACCOUNT"}
           </span>
           <h2>
-            Know what’s real.
+            Detect. Defend.
             <br />
-            <em>Before you act.</em>
+            <em>Stay Ahead.</em>
           </h2>
           <p>
-            Instant intelligence for suspicious messages, links, and emails—built to make
-            digital safety feel simple.
+            Real-time AI threat intelligence by Threatora Shield for suspicious messages,
+            malicious links, and phishing emails.
           </p>
           <div className="hero-actions">
             <button type="button" onClick={() => go("message")}>
@@ -385,12 +372,9 @@ function Overview({
           </div>
         </div>
         <div className="hero-visual">
-          <img
-            src={shieldHero}
-            alt="Translucent AI shield protected by security rings"
-          />
+          <HeroShieldVisual className="hero-svg-art" />
           <span className="hero-float float-top">
-            <i /> Live protection
+            <i /> Threatora active
           </span>
           <span className="hero-float float-bottom">
             <Icon name="spark" size={13} /> Hybrid Rules + Gemini
@@ -440,7 +424,7 @@ function Overview({
             <em className="dist-susp">{riskBreakdown.suspicious} Suspicious</em> ·{" "}
             <em className="dist-high">{riskBreakdown.highRisk} High Risk</em>
           </span>
-          <span className="dist-note">{summary.demoStats.note}</span>
+          <span className="dist-note">{normalizeBrandCopy(summary.demoStats.note)}</span>
         </div>
       )}
 
@@ -473,7 +457,7 @@ function Overview({
           <HistoryList
             items={summary?.recentScans || []}
             loading={summaryLoading && !summary}
-            emptyMessage="No scan activity yet. Run your first scan above!"
+            emptyMessage="No scan activity yet in Threatora Shield. Run your first scan above!"
             onSelect={onSelectScan}
           />
         </section>
@@ -780,11 +764,11 @@ function SafetyPage({
   return (
     <>
       <section className="safety-hero">
-        <span className="eyebrow">SCAM AWARENESS</span>
+        <span className="eyebrow">THREATORA SAFETY CENTRE</span>
         <h2>Knowledge is your strongest shield.</h2>
         <p>
-          Simple, practical guidance to help you recognize online scams and protect the
-          people you care about.
+          Practical cybersecurity guidance from Threatora Shield to spot fraud patterns early
+          and protect everyone in your network.
         </p>
         <div className="safety-search">
           <Icon name="search" />
@@ -920,9 +904,16 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, [toast]);
 
+  const title = useMemo(
+    () => navItems.find((n) => n.id === view)?.label || "Overview",
+    [view],
+  );
+
   useEffect(() => {
-    document.title = "AI Scam Shield — Detect, Explain & Prevent Digital Scams";
-  }, []);
+    document.title = user
+      ? `${title} — Threatora Shield | Detect. Defend. Stay Ahead.`
+      : "Threatora Shield — Detect. Defend. Stay Ahead.";
+  }, [title, user]);
 
   const clearPrivateState = useCallback(() => {
     setView("overview");
@@ -1127,20 +1118,15 @@ export default function App() {
     }
   };
 
-  const title = useMemo(
-    () => navItems.find((n) => n.id === view)?.label || "Overview",
-    [view],
-  );
-
   // Guard protected application routes: never render dashboard or private data while unauthenticated
   if (authStatus === "loading") {
     return (
       <div className="auth-shell">
         <div className="auth-loading-card">
           <div className="logo-mark">
-            <Icon name="shield" size={24} />
+            <BrandMark size={48} />
           </div>
-          <p>Verifying secure session...</p>
+          <p>Verifying Threatora Shield session...</p>
         </div>
       </div>
     );
@@ -1255,6 +1241,12 @@ export default function App() {
             />
           )}
         </div>
+        <footer className="app-footer">
+          <span>
+            <strong>Threatora Shield</strong> · AI Cybersecurity &amp; Digital Threat Detection
+          </span>
+          <span className="app-footer-tagline">Detect. Defend. Stay Ahead.</span>
+        </footer>
       </main>
 
       <ScanDetailModal

@@ -173,7 +173,7 @@ export function DedicatedScanner({
         </div>
       </div>
       <div className="checks">
-        <h3>What Shield checks</h3>
+        <h3>What Threatora checks</h3>
         <div>
           <span>
             <Icon name="check" />

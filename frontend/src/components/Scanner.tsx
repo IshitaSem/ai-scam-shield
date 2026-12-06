@@ -92,10 +92,10 @@ export function Scanner({ onResult }: { onResult: (result: ScanResult) => void }
       <div className="scanner-head">
         <div>
           <span className="eyebrow">
-            <Icon name="spark" size={15} /> AI THREAT ANALYSIS
+            <Icon name="spark" size={15} /> THREATORA THREAT ANALYSIS
           </span>
           <h2>Check something suspicious</h2>
-          <p>Our AI checks for scam patterns, deceptive language and known threats.</p>
+          <p>Threatora Shield checks for scam patterns, deceptive links and social engineering.</p>
         </div>
         <span className="private-badge">
           <Icon name="shield" size={15} /> Redacted preview storage

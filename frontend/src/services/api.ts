@@ -1,13 +1,80 @@
-/** Centralized HTTP client for AI Scam Shield with in-memory JWT & rotating refresh handling. */
+/** Centralized HTTP client for Threatora Shield with in-memory JWT & rotating refresh handling. */
 
 import type { AuthTokenResponse, ErrorResponse } from "@/types/api";
 
-const DEFAULT_BASE_URL = "http://127.0.0.1:8000/api";
+const DEV_DEFAULT_BASE_URL = "http://127.0.0.1:8000/api";
+const PROD_DEFAULT_BASE_URL = "https://ai-scam-shield-iace.onrender.com/api";
 const DEFAULT_TIMEOUT_MS = 20000;
 
-export const API_BASE_URL: string = (
-  (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim() || DEFAULT_BASE_URL
-).replace(/\/+$/, "");
+function isLocalHostname(hostname: string): boolean {
+  const host = hostname.trim().toLowerCase();
+  return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
+}
+
+function isLoopbackApiUrl(url: string): boolean {
+  if (url.startsWith("/")) return false;
+  try {
+    const parsed = new URL(url);
+    return isLocalHostname(parsed.hostname);
+  } catch {
+    return /(^|\/\/)(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(\/|$)/i.test(url);
+  }
+}
+
+function normalizeApiBaseUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim().replace(/\/+$/, "");
+  if (!trimmed) return "";
+  if (trimmed.startsWith("/")) {
+    return trimmed;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.pathname === "" || parsed.pathname === "/") {
+      parsed.pathname = "/api";
+      return parsed.toString().replace(/\/+$/, "");
+    }
+  } catch {
+    return trimmed;
+  }
+  return trimmed;
+}
+
+export function resolveApiBaseUrl(
+  configuredUrl?: string,
+  runtimeHostname?: string,
+  isDevEnv: boolean = Boolean(import.meta.env?.DEV),
+): string {
+  const host =
+    runtimeHostname ??
+    (typeof window !== "undefined" ? window.location.hostname : "");
+  const isLocalRuntime = host ? isLocalHostname(host) : isDevEnv;
+  const cleaned = configuredUrl ? normalizeApiBaseUrl(configuredUrl) : "";
+
+  if (cleaned) {
+    // Prevent accidental loopback builds from breaking deployed non-local origins
+    if (!isLocalRuntime && isLoopbackApiUrl(cleaned)) {
+      return PROD_DEFAULT_BASE_URL;
+    }
+    return cleaned;
+  }
+
+  return isLocalRuntime ? DEV_DEFAULT_BASE_URL : PROD_DEFAULT_BASE_URL;
+}
+
+export const API_BASE_URL: string = resolveApiBaseUrl(
+  import.meta.env?.VITE_API_BASE_URL as string | undefined,
+);
+
+function getBackendUnavailableMessage(context: "default" | "export" = "default"): string {
+  if (isLoopbackApiUrl(API_BASE_URL)) {
+    return context === "export"
+      ? "Cannot reach local backend server on http://127.0.0.1:8000 to export report."
+      : "Cannot reach the Threatora Shield backend server. Ensure FastAPI is running on http://127.0.0.1:8000.";
+  }
+  return context === "export"
+    ? "Unable to reach the security API service to export your report. Please try again in a few moments."
+    : "Unable to connect to the Threatora Shield security API. The server may be waking up or temporarily unavailable—please retry in a few seconds.";
+}
 
 const CONFIGURED_TIMEOUT_MS = Number(
   (import.meta.env.VITE_REQUEST_TIMEOUT_MS as string | undefined) || DEFAULT_TIMEOUT_MS,
@@ -292,7 +359,7 @@ async function performRequest<T>(path: string, options: RequestOptions = {}): Pr
         });
       }
       throw new ApiClientError({
-        message: "Cannot reach the AI Scam Shield backend server. Ensure FastAPI is running on http://127.0.0.1:8000.",
+        message: getBackendUnavailableMessage("default"),
         status: 0,
         code: "BACKEND_UNAVAILABLE",
         isNetworkError: true,
@@ -349,7 +416,7 @@ export async function apiRequestBlob(
       const blob = await res.blob();
       const disposition = res.headers.get("Content-Disposition") || "";
       const match = disposition.match(/filename="?([^";]+)"?/i);
-      const filename = match?.[1] || "ai-scam-shield-report";
+      const filename = match?.[1] || "threatora-shield-report";
       return { blob, filename };
     } catch (err) {
       if (err instanceof ApiClientError) throw err;
@@ -362,7 +429,7 @@ export async function apiRequestBlob(
         });
       }
       throw new ApiClientError({
-        message: "Cannot reach backend server to export report.",
+        message: getBackendUnavailableMessage("export"),
         status: 0,
         code: "BACKEND_UNAVAILABLE",
         isNetworkError: true,

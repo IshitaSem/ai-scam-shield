@@ -8,6 +8,7 @@ import type {
   ScanResult,
   SettingsResponse,
 } from "@/types/api";
+import { normalizeBrandCopy } from "./BrandLogo";
 import { Icon } from "./Icon";
 import { RiskPanel } from "./RiskPanel";
 
@@ -421,7 +422,7 @@ export function SettingsModal({
 
           <div className="privacy-note-box">
             <Icon name="shield" size={16} />
-            <span>{settings.privacyPolicySummary}</span>
+            <span>{normalizeBrandCopy(settings.privacyPolicySummary)}</span>
           </div>
 
           {!settings.user.isDemo && onDeleteAccountRequest && (
@@ -488,16 +489,16 @@ export function PlusInfoModal({
   if (!open) return null;
 
   return (
-    <ModalShell title="AI Scam Shield — Plan Details" onClose={onClose}>
+    <ModalShell title="Threatora Shield — Plan Details" onClose={onClose}>
       <p className="modal-copy">
         Signed in as <strong>{userName}</strong> ({isDemo ? "Demo Mode · Free tier" : "Private Account · Free tier"}).
-        Core scanning for Messages, Websites, Emails, History Export, Safety Centre, and Privacy Controls
+        Core Threatora Shield scanning for Messages, Websites, Emails, History Export, Safety Centre, and Privacy Controls
         is included with no paid subscription required.
       </p>
       <div className="privacy-note-box">
         <Icon name="info" size={16} />
         <span>
-          Real-time browser extension and inbox plugins are outside this web prototype’s scope.
+          Real-time browser extension and inbox plugins for Threatora are outside this web workspace’s scope.
         </span>
       </div>
       <div className="modal-footer-actions">

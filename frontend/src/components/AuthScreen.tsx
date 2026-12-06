@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
-import shieldHero from "@/assets/ai-shield-hero.jpg";
 import { useAuth } from "@/context/AuthContext";
 import { getFriendlyErrorMessage } from "@/services/api";
+import { BrandLogo } from "./BrandLogo";
+import { HeroShieldVisual } from "./HeroShieldVisual";
 import { Icon } from "./Icon";
 
 function validateClientPassword(pw: string): string | null {
@@ -111,34 +112,23 @@ export function AuthScreen({
     <div className="auth-shell">
       <div className="auth-layout">
         <section className="auth-brand-panel">
-          <div className="logo-wrap auth-logo">
-            <div className="logo-mark">
-              <Icon name="shield" size={24} />
-            </div>
-            <div>
-              <div className="logo-name">AI Scam Shield</div>
-              <div className="logo-sub">PERSONAL CYBER DEFENCE</div>
-            </div>
-          </div>
+          <BrandLogo className="auth-logo" />
 
           <span className="hero-kicker">
-            <i /> MULTI-USER PROTECTED WORKSPACE
+            <i /> THREATORA PROTECTED WORKSPACE
           </span>
           <h1>
-            Know what’s real.
+            Detect. Defend.
             <br />
-            <em>Before you act.</em>
+            <em>Stay Ahead.</em>
           </h1>
           <p>
-            Analyze suspicious messages, links, and emails with private per-user
-            history, redacted previews, and hybrid AI + rule-based detection.
+            Analyze suspicious messages, links, and emails inside Threatora Shield with
+            isolated user workspaces, redacted previews, and hybrid AI + rule-based detection.
           </p>
 
           <div className="auth-hero-art">
-            <img
-              src={shieldHero}
-              alt="Translucent AI shield protected by security rings"
-            />
+            <HeroShieldVisual className="hero-svg-art" />
           </div>
         </section>
 
@@ -147,12 +137,12 @@ export function AuthScreen({
             <div className="scanner-head">
               <div>
                 <span className="eyebrow">
-                  <Icon name="shield" size={14} /> SECURE ACCESS
+                  <Icon name="shield" size={14} /> THREATORA ACCESS
                 </span>
                 <h2>
                   {tab === "login"
-                    ? "Sign in to your shield"
-                    : "Create your account"}
+                    ? "Sign in to Threatora Shield"
+                    : "Create your Threatora account"}
                 </h2>
                 <p>
                   {tab === "login"
@@ -324,7 +314,7 @@ export function AuthScreen({
                 : "Continue in Demo Mode (Alex Morgan)"}
             </button>
             <p className="auth-demo-note">
-              Demo Mode opens an isolated sample workspace separate from real user accounts.
+              Demo Mode opens an isolated Threatora Shield sample workspace separate from real user accounts.
             </p>
           </div>
         </section>

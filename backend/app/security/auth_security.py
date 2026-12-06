@@ -288,23 +288,26 @@ def revoke_refresh_family(db: Session, raw_refresh_token: str) -> Optional[str]:
 
 def verify_origin_if_present(request: Request, settings: Settings, *, reject_cross_site_fetch: bool = False) -> None:
     """Enforce allowed Origin / Referer / Sec-Fetch-Site checks when sent by browsers."""
+    allowed_lower = {o.lower() for o in settings.allowed_origins}
     origin = request.headers.get("origin")
+    origin_verified = False
     if origin:
-        if origin not in settings.allowed_origins:
+        if origin.lower() not in allowed_lower:
             raise AuthSecurityError("Cross-origin request rejected by CSRF policy.", code="CSRF_ERROR", status_code=403)
+        origin_verified = True
     else:
         referer = request.headers.get("referer")
         if referer:
             parsed = urlparse(referer)
             if parsed.scheme and parsed.netloc:
                 referer_origin = f"{parsed.scheme}://{parsed.netloc}".lower()
-                allowed_lower = {o.lower() for o in settings.allowed_origins}
                 if referer_origin not in allowed_lower:
                     raise AuthSecurityError("Cross-origin referer rejected by CSRF policy.", code="CSRF_ERROR", status_code=403)
 
     if reject_cross_site_fetch:
         sec_fetch_site = (request.headers.get("sec-fetch-site") or "").strip().lower()
-        if sec_fetch_site == "cross-site":
+        # Reject cross-site requests unless Origin matched the explicit CORS allowlist
+        if sec_fetch_site == "cross-site" and not origin_verified:
             raise AuthSecurityError("Cross-site state mutation rejected by CSRF policy.", code="CSRF_ERROR", status_code=403)
 
 

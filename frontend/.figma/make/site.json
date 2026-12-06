@@ -1,7 +1,12 @@
 {
-  "description": "Scan suspicious messages, emails, and websites for scams with AI-powered risk scores, clear warning signs, and practical safety guidance for everyday internet users.",
+  "title": "Threatora Shield — Detect. Defend. Stay Ahead.",
+  "description": "Threatora Shield is an AI-powered cybersecurity platform for detecting scam messages, malicious websites, and phishing emails. Detect. Defend. Stay Ahead.",
+  "language": "en",
   "robots": {
     "index": false
+  },
+  "icons": {
+    "icon": "/favicon.svg"
   },
   "accessibility": {
     "addBypassLinks": false,
